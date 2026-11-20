@@ -12,16 +12,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Works whether the project is at the repo root or inside a sub-folder.
+      # Works if the project is at the root, in a sub-folder, or still inside the uploaded .zip.
       - name: Locate the project folder
         run: |
-          PKG=$(grep -rl --include=package.json '"name": "threadform-studio-mobile"' . --exclude-dir=node_modules | head -n 1)
+          find_pkg() { grep -rl --include=package.json '"name": "threadform-studio-mobile"' . --exclude-dir=node_modules --exclude-dir=.git | head -n 1; }
+          PKG=$(find_pkg)
           if [ -z "$PKG" ]; then
-            echo "::error::package.json of the project was not found. Upload ALL project files to the repository."
-            find . -maxdepth 3 -not -path './.git/*' | head -50
+            ZIP=$(find . -maxdepth 3 -name '*.zip' -not -path './.git/*' | head -n 1)
+            if [ -n "$ZIP" ]; then
+              echo "Project not extracted; unzipping $ZIP"
+              mkdir -p /tmp/project && unzip -q -o "$ZIP" -d /tmp/project
+              PKG=$(grep -rl --include=package.json '"name": "threadform-studio-mobile"' /tmp/project --exclude-dir=node_modules | head -n 1)
+            fi
+          fi
+          if [ -z "$PKG" ]; then
+            echo "::error::Project files not found. Upload threadform-android.zip (or its extracted files) to the repository."
             exit 1
           fi
-          DIR=$(dirname "$PKG")
+          DIR=$(cd "$(dirname "$PKG")" && pwd)
           echo "APP_DIR=$DIR" >> "$GITHUB_ENV"
           echo "Project folder: $DIR"
           ls -la "$DIR"
